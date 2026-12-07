@@ -1,4 +1,4 @@
-# ΔCam 0.9.2 beta for Nokia 808 PureView
+# ΔCam 0.9.3 beta for Nokia 808 PureView
 
 **Beta, tested on one phone** (Nokia 808 PureView, Symbian Belle). It may misbehave on yours. Please report what you see.
 
@@ -10,7 +10,7 @@ By ΔOS team.
 
 | File | What it is | Phone needed |
 |---|---|---|
-| `DCam_v0.9.2_beta.sis` | **ΔCam**, the camera app | any 808 on Belle (self-signed, user capabilities only) |
+| `DCam_v0.9.3_beta.sis` | **ΔCam**, the camera app | any 808 on Belle (self-signed, user capabilities only) |
 | `DCam_Looks_v0.9_beta.sis` | **ΔCam Looks**: 29 colour looks, the component that loads them, the "ΔCam Look" menu switcher, start-up after a reboot | **hacked Install Server required** (see Requirements) |
 
 You can install ΔCam alone. Without the Looks pack it uses the phone's own colour (the look picker shows only "Nokia").
@@ -48,7 +48,7 @@ Pick a look inside ΔCam (LOOK button), or with **ΔCam Look** in the menu (each
 ## Install
 
 1. Copy both `.sis` files to the phone.
-2. Install `DCam_v0.9.2_beta.sis` (any drive).
+2. Install `DCam_v0.9.3_beta.sis` (any drive).
 3. Optional: install `DCam_Looks_v0.9_beta.sis`. It always goes to `C:` (executables) and `E:\DCam\looks\` (looks, about 8 MB).
 4. Open ΔCam. With the Looks pack: LOOK > pick one; the camera restarts with it.
 

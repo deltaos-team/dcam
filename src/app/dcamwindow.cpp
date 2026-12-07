@@ -9,6 +9,10 @@
 #include "glog.h"
 #include "remote.h"
 #include <QPainter>
+#include <QPainterPath>
+#include <QLinearGradient>
+#include <QRadialGradient>
+#include <QHash>
 #include <QPaintEvent>
 #include <QMouseEvent>
 #include <QTimer>
@@ -77,6 +81,57 @@ static void box(QPainter &p, const QRect &r, const QColor &fill, const QColor &b
     p.fillRect(QRect(rr.right() - 1, rr.top(), 2, rr.height()), border);
 }
 
+// ---------------------------------------------------------------- glossy look "A" (0.9.3): rounded plates, vertical gradient, top shine, soft drop shadow.
+// Everything here is drawn by QPainter; only the small interface icons are PNG (see gico below).
+static const QColor kLav(0xBD, 0xB2, 0xD6);
+static void gloss(QPainter &p, const QRectF &r, qreal rad, const QColor &c0, const QColor &c1, const QColor &c2, const QColor &edge, bool pressed = false, int sh = 3)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    const QRectF rr = pressed ? r.translated(0, sh - 1) : r;
+    p.setPen(Qt::NoPen);
+    if (!pressed) { p.setBrush(QColor(12, 7, 32, 140)); p.drawRoundedRect(r.translated(0, sh), rad, rad); }
+    QLinearGradient g(rr.topLeft(), rr.bottomLeft());
+    g.setColorAt(0, c0); g.setColorAt(0.5, c1); g.setColorAt(1, c2);
+    p.setBrush(g); p.setPen(QPen(edge, 1.5));
+    p.drawRoundedRect(rr.adjusted(0.75, 0.75, -0.75, -0.75), rad, rad);
+    const QRectF hr(rr.left() + 2, rr.top() + 2, rr.width() - 4, rr.height() * 0.42);
+    QLinearGradient h(hr.topLeft(), hr.bottomLeft());
+    h.setColorAt(0, QColor(255, 255, 255, 87)); h.setColorAt(1, QColor(255, 255, 255, 8));
+    p.setPen(Qt::NoPen); p.setBrush(h);
+    const qreal hrad = qMin(rad - 2, hr.height() / 2);
+    p.drawRoundedRect(hr, hrad, hrad);
+    p.restore();
+}
+static void plate(QPainter &p, const QRectF &r, bool pressed = false, qreal rad = 14)        // violet plate
+{ gloss(p, r, rad, QColor(0x6A, 0x4C, 0xA6), QColor(0x4B, 0x31, 0x83), QColor(0x3E, 0x2B, 0x66), QColor(255, 255, 255, 71), pressed); }
+static void plateAmber(QPainter &p, const QRectF &r, bool pressed = false, qreal rad = 14)   // selected / on
+{ gloss(p, r, rad, QColor(0xFF, 0xE3, 0xA0), QColor(0xFF, 0xC2, 0x4D), QColor(0xF0, 0xA3, 0x24), QColor(255, 255, 255, 153), pressed); }
+static void plateCream(QPainter &p, const QRectF &r, bool pressed = false, qreal rad = 18)   // cards
+{ gloss(p, r, rad, QColor(0xFF, 0xFB, 0xF1), QColor(0xF3, 0xE9, 0xD2), QColor(0xDC, 0xCD, 0xB2), QColor(62, 43, 102, 89), pressed); }
+
+// small marks drawn instead of the ▸ ● ✕ glyphs (DeltaGrid has none of them)
+enum { MkNone = 0, MkArrow, MkDot, MkCross };
+static void mark(QPainter &p, int x, int yc, int kind, const QColor &c)
+{
+    if (kind == MkArrow) { for (int k = 0; k < 4; k++) p.fillRect(x + k, yc - 3 + k, 1, 7 - 2 * k, c); return; }
+    p.save(); p.setRenderHint(QPainter::Antialiasing, true);
+    if (kind == MkDot) { p.setPen(Qt::NoPen); p.setBrush(c); p.drawEllipse(QRectF(x, yc - 3.5, 7, 7)); }
+    else if (kind == MkCross) { p.setPen(QPen(c, 2, Qt::SolidLine, Qt::RoundCap)); p.drawLine(QPointF(x + 1, yc - 3), QPointF(x + 7, yc + 3)); p.drawLine(QPointF(x + 7, yc - 3), QPointF(x + 1, yc + 3)); }
+    p.restore();
+}
+// text with a mark, vertically centred in r: the arrow goes after the text, dot and cross before it
+static void txtMark(QPainter &p, const QRect &r, int hflags, const QString &s, int px, bool bold, const QColor &c, int kind)
+{
+    const int w = QFontMetrics(fnt(px, bold)).width(s), mw = kind == MkArrow ? 4 : 8, gap = 4, tw = w + gap + mw;
+    int x = r.left();
+    if (hflags & Qt::AlignHCenter) x = r.left() + (r.width() - tw) / 2;
+    else if (hflags & Qt::AlignRight) x = r.right() + 1 - tw;
+    const int tx = kind == MkArrow ? x : x + mw + gap;
+    txt(p, QRect(tx, r.top(), w + 2, r.height()), Qt::AlignLeft | Qt::AlignVCenter, s, px, bold, c);
+    mark(p, kind == MkArrow ? x + w + gap : x, r.top() + r.height() / 2, kind, c);
+}
+
 // ---------------------------------------------------------------- pixel icons 12x12 (drawn with blocks, never smoothed)
 enum { ILook = 0, IFlash, ITimer, IAspect, IManual, IPhoto, IVideo, INight, IBurst, ILapse, IZoom, ILight, IGear, IBack, IMic, ICount };
 static const char *const kIcons[ICount][12] = {
@@ -102,6 +157,65 @@ static void icon(QPainter &p, int x, int y, int id, int px, const QColor &c)
         const char *row = kIcons[id][r];
         for (int k = 0; k < 12; k++) if (row[k] == '#') p.fillRect(x + k * px, y + r * px, px, px, c);
     }
+}
+
+// glossy "A" icons from :/ic (Lawrence 07.12). Each (icon, state, size) is decoded and scaled once, then kept;
+// the decoded source is dropped right after scaling. Missing resource: falls back to the pixel icon.
+static const QImage &gicoImg(int id, bool active, int size)
+{
+    static QHash<int, QImage> cache;
+    const int key = (id << 10) | (active ? 512 : 0) | size;
+    QHash<int, QImage>::const_iterator it = cache.constFind(key);
+    if (it != cache.constEnd()) return it.value();
+    static const char *const names[ICount] = { "look", "flash", "timer", "aspect", "manual", "photo", "video", "night", "burst", "lapse", "zoom", "light", "gear", "back", "mic" };
+    QImage out;
+    {
+        QImage src(QString(":/ic/%1%2_%3.png").arg(names[id]).arg(active ? "_active" : "").arg(size > 48 ? 96 : 48));
+        if (src.isNull() && size > 48) src = QImage(QString(":/ic/%1%2_48.png").arg(names[id]).arg(active ? "_active" : ""));
+        if (!src.isNull()) out = src.convertToFormat(QImage::Format_ARGB32_Premultiplied).scaled(size, size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    return cache.insert(key, out).value();
+}
+static void gico(QPainter &p, int x, int y, int id, bool active, int size)
+{
+    const QImage &i = gicoImg(id, active, size);
+    if (!i.isNull()) p.drawImage(x, y, i);
+    else icon(p, x + (size - 24) / 2, y + (size - 24) / 2, id, 2, active ? kYellow : kCream);
+}
+
+// big round shutter (shutter_A, drawn in code at any size): violet ring, cream face, Δ.
+// mode: 0 photo (outline Δ), 1 filled violet Δ (timelapse), 2 red Δ (video), 3 recording (red rounded square); dim = not ready
+static void glossShutter(QPainter &p, const QRectF &box, int mode, bool dim)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.translate(box.left(), box.top());
+    p.scale(box.width() / 100.0, box.height() / 100.0);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(12, 7, 32, 102)); p.drawEllipse(QPointF(50, 53), 46, 46);
+    QLinearGradient ring(0, 4, 0, 96); ring.setColorAt(0, QColor(0x6A, 0x4C, 0xA6)); ring.setColorAt(1, QColor(0x1A, 0x10, 0x36));
+    p.setBrush(ring); p.drawEllipse(QPointF(50, 50), 46, 46);
+    QRadialGradient face(QPointF(50, 35), 39 * 1.4);
+    face.setColorAt(0, dim ? QColor(0xB8, 0xB0, 0xC4) : QColor(0xFF, 0xFC, 0xF4));
+    face.setColorAt(0.5, dim ? QColor(0x9A, 0x8F, 0xB0) : QColor(0xF3, 0xE9, 0xD2));
+    face.setColorAt(0.72, dim ? QColor(0x7A, 0x70, 0x90) : QColor(0xCD, 0xB9, 0x98));
+    p.setBrush(face); p.drawEllipse(QPointF(50, 50), 39, 39);
+    QPolygonF tri; tri << QPointF(50, 26) << QPointF(27, 68) << QPointF(73, 68);
+    if (mode == 3) {
+        p.setBrush(QColor(0xFF, 0x3B, 0x30)); p.drawRoundedRect(QRectF(31, 31, 38, 38), 6, 6);
+    } else {
+        p.setBrush(QColor(255, 255, 255, 178)); p.drawPolygon(tri.translated(0, 2));
+        QLinearGradient tg(0, 26, 0, 68);
+        if (mode == 2) { tg.setColorAt(0, QColor(0xFF, 0x6A, 0x5E)); tg.setColorAt(1, QColor(0xC0, 0x20, 0x18)); }
+        else { tg.setColorAt(0, QColor(0x6A, 0x4C, 0xA6)); tg.setColorAt(1, QColor(0x2B, 0x1B, 0x4A)); }
+        QPen pen(QBrush(tg), 8); pen.setJoinStyle(Qt::RoundJoin);
+        p.setPen(pen); p.setBrush(mode ? QBrush(tg) : QBrush(Qt::NoBrush));
+        p.drawPolygon(tri);
+        p.setPen(Qt::NoPen);
+    }
+    QPainterPath shine; shine.moveTo(18, 42); shine.cubicTo(26, 18, 74, 18, 82, 42); shine.cubicTo(66, 34, 34, 34, 18, 42); shine.closeSubpath();
+    p.setBrush(QColor(255, 255, 255, 140)); p.drawPath(shine);
+    p.restore();
 }
 
 // pixel Δ outline (equilateral rows: half width r*0.58), blocks of px
@@ -914,32 +1028,32 @@ void DCamWindow::drawOverlays(QPainter &p)
     }
     if (m_count > 0) {                      // self-timer: big pixel number
         QRect r(190, 130, 100, 100);
-        box(p, r, kViolet, kCream);
+        plate(p, r, false, 20);
         txt(p, r, Qt::AlignCenter, QString::number(m_count), 64, true, kYellow);
     }
     if (isVideo() && m_vid->state() == VidEngine::Recording) {
         p.fillRect(QRect(0, 48, 480, 3), kRed); p.fillRect(QRect(0, 357, 480, 3), kRed);
         int s = m_recClock.elapsed() / 1000;
         QRect r(8, 58, 120, 28);
-        p.fillRect(r, kInk);
-        p.fillRect(QRect(r.left() + 8, r.top() + 9, 10, 10), (s & 1) ? kRed : QColor(0x80, 0x10, 0x10));
+        gloss(p, r, 12, QColor(0x2B, 0x1B, 0x4A), QColor(0x1A, 0x10, 0x30), kInk, QColor(255, 255, 255, 50));
+        p.save(); p.setRenderHint(QPainter::Antialiasing, true); p.setPen(Qt::NoPen); p.setBrush((s & 1) ? kRed : QColor(0x80, 0x10, 0x10));
+        p.drawEllipse(QRect(r.left() + 9, r.top() + 9, 10, 10)); p.restore();
         txt(p, r.adjusted(26, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, QString("%1:%2").arg(s / 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0')), 16, true, kCream);
         QTimer::singleShot(500, this, SLOT(onTick()));
     }
     if (m_lapseOn) {
-        QRect r(8, 58, 170, 28); p.fillRect(r, kInk);
+        QRect r(8, 58, 170, 28); gloss(p, r, 12, QColor(0x2B, 0x1B, 0x4A), QColor(0x1A, 0x10, 0x30), kInk, QColor(255, 255, 255, 50));
         txt(p, r, Qt::AlignCenter, QString(U("TIMELAPSE · %1")).arg(m_lapseCount), 14, true, kYellow);
     }
     if (m_mode == MZoom && m_zoomStep > 0) {
-        QRect r(392, 58, 80, 26); p.fillRect(r, kInk);
+        QRect r(392, 58, 80, 26); gloss(p, r, 12, QColor(0x2B, 0x1B, 0x4A), QColor(0x1A, 0x10, 0x30), kInk, QColor(255, 255, 255, 50));
         txt(p, r, Qt::AlignCenter, QString(U("ZOOM %1/4")).arg(m_zoomStep), 13, true, kCream);
     }
     if (!m_msg.isEmpty() && m_surf != SLooks) {
         QFontMetrics fm(fnt(14, true));
-        int w = qMin(464, fm.width(m_msg) + 20);
-        QRect r(8, 322, w, 28);
-        p.fillRect(r.translated(2, 3), kInk);
-        p.fillRect(r, kViolet);
+        int w = qMin(464, fm.width(m_msg) + 28);
+        QRect r(8, 318, w, 32);
+        plate(p, r);
         txt(p, r, Qt::AlignCenter, m_msg, 14, true, kCream);
     }
 }
@@ -950,17 +1064,22 @@ void DCamWindow::buildBar()
     m_bar = QImage(480, 48, QImage::Format_ARGB32_Premultiplied);
     m_bar.fill(0);
     QPainter p(&m_bar);
-    p.fillRect(QRect(0, 0, 480, 46), QColor(0x2B, 0x1B, 0x4A, 225));
-    p.fillRect(QRect(0, 46, 480, 2), kInk);
+    // one glossy rounded plate across the top (touch slots stay 96 px wide)
+    gloss(p, QRectF(4, 2, 472, 42), 14, QColor(0x3E, 0x2B, 0x66, 235), QColor(0x34, 0x23, 0x58, 235), QColor(0x2B, 0x1B, 0x4A, 235), QColor(255, 255, 255, 64));
     for (int i = 0; i < 5; i++) {
         const int x = i * 96;
         const bool on = (i == 0 && m_surf == SLooks) || (i == 4 && !isVideo() && m_manual) || (i == 1 && !isVideo() && m_flash) || (i == 1 && isVideo() && m_vlight)
                         || (i == 2 && !isVideo() && m_mode == MPhoto && m_timer) || (i == 2 && isVideo() && m_vcine);
-        icon(p, x + 8, 9, barIcon(i), 2, on ? kYellow : kCream);
-        txt(p, QRect(x + 36, 4, 58, 14), Qt::AlignLeft | Qt::AlignVCenter, barLabel(i), 10, false, kDim);
-        txt(p, QRect(x + 36, 18, 58, 24), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(fnt(14, true)).elidedText(barValue(i), Qt::ElideRight, 58), 14, true, on ? kYellow : kCream);
-        if (i) for (int y = 8; y < 40; y += 4) p.fillRect(x, y, 1, 2, kDim);
-        if (on) p.fillRect(QRect(x + 4, 42, 88, 3), kYellow);
+        gico(p, x + 6, 8, barIcon(i), on, 29);
+        txt(p, QRect(x + 38, 4, 56, 14), Qt::AlignLeft | Qt::AlignVCenter, barLabel(i), 10, false, kLav);
+        QString v = barValue(i);
+        const bool arrow = v.endsWith(U(" ▸"));                   // "SETUP ▸": glyph not in DeltaGrid, drawn as a mark
+        if (arrow) v.chop(2);
+        const QRect vr(x + 38, 18, arrow ? 50 : 56, 24);
+        v = QFontMetrics(fnt(14, true)).elidedText(v, Qt::ElideRight, vr.width());
+        if (arrow) txtMark(p, vr, Qt::AlignLeft, v, 14, true, on ? kYellow : kCream, MkArrow);
+        else txt(p, vr, Qt::AlignLeft | Qt::AlignVCenter, v, 14, true, on ? kYellow : kCream);
+        if (i) p.fillRect(x, 11, 1, 24, QColor(255, 255, 255, 36));
     }
 }
 
@@ -969,37 +1088,37 @@ void DCamWindow::buildRail()
     m_railDirty = false;
     m_rail = QImage(160, 360, QImage::Format_RGB32);
     QPainter p(&m_rail);
-    p.fillRect(m_rail.rect(), kViolet);
-    for (int y = 30; y < 360; y += 10) for (int x = 4; x < 160; x += 10) p.fillRect(x, y, 1, 1, kViolet2);
+    { QLinearGradient g(0, 0, 0, 360); g.setColorAt(0, QColor(0x33, 0x21, 0x5A)); g.setColorAt(0.4, kViolet); g.setColorAt(1, QColor(0x22, 0x15, 0x3E)); p.fillRect(m_rail.rect(), g); }
     // trusted strip: the camera-on mark is drawn from the engine state only, nothing else writes here
     p.fillRect(QRect(0, 0, 160, 22), kInk);
     const bool on = camLive();
     const bool mic = isVideo() && m_vid->state() == VidEngine::Recording && m_vmic != 0;
-    p.fillRect(QRect(6, 7, 8, 8), on ? kLime : kDim);
+    { p.save(); p.setRenderHint(QPainter::Antialiasing, true); p.setPen(Qt::NoPen);
+      if (on) { p.setBrush(QColor(0xB6, 0xFF, 0x3B, 70)); p.drawEllipse(QRectF(3, 4, 14, 14)); }
+      p.setBrush(on ? kLime : kDim); p.drawEllipse(QRectF(6, 7, 8, 8)); p.restore(); }
     txt(p, QRect(18, 0, 80, 22), Qt::AlignVCenter | Qt::AlignLeft, on ? U("CAMERA") : U("OFF"), 11, true, on ? kLime : kDim);
     if (mic) { p.fillRect(QRect(84, 7, 8, 8), kRed); txt(p, QRect(95, 0, 30, 22), Qt::AlignVCenter | Qt::AlignLeft, U("MIC"), 11, true, kRed); }
     if (m_bat >= 0) txt(p, QRect(110, 0, 46, 22), Qt::AlignVCenter | Qt::AlignRight, QString("%1%2%").arg(m_batChg ? "+" : "").arg(m_bat), 11, false, m_bat < 20 ? kRed : kCream);
     // mode button
     QRect mr(8, 28, 144, 54);
-    box(p, mr, kViolet2, kCream, m_pressId == 1, 3);
-    QPoint o = m_pressId == 1 ? QPoint(2, 3) : QPoint(0, 0);
-    txt(p, QRect(16, 31, 100, 14).translated(o), Qt::AlignLeft | Qt::AlignVCenter, U("MODE ▸"), 10, false, kDim);
+    plate(p, mr, m_pressId == 1);
+    QPoint o = m_pressId == 1 ? QPoint(0, 2) : QPoint(0, 0);
+    txtMark(p, QRect(17, 31, 100, 14).translated(o), Qt::AlignLeft, U("MODE"), 10, false, kLav, MkArrow);
     txt(p, QRect(16, 45, 104, 32).translated(o), Qt::AlignLeft | Qt::AlignVCenter, U(kModeName[m_mode]), m_mode == MLapse || m_mode == MZoom ? 15 : 20, true, kCream);
-    icon(p, 122 + o.x(), 44 + o.y(), kModeIcon[m_mode], 2, kYellow);
-    // shutter: cream square, pixel Δ inside (red Δ for video, red square while recording)
+    gico(p, 112 + o.x(), 38 + o.y(), kModeIcon[m_mode], false, 34);
+    // shutter: glossy round button with Δ (red Δ for video, red square while recording, filled Δ for timelapse)
     QRect sr(12, 92, 136, 136);
     const bool rec = isVideo() && m_vid->state() == VidEngine::Recording;
     const bool ready = isVideo() ? (m_vid->state() == VidEngine::Ready || rec) : m_cam->state() == CamEngine::Ready;
-    box(p, sr, ready ? kCream : kDim, kInk, m_pressId == 2, 5);
-    QPoint so = m_pressId == 2 ? QPoint(4, 5) : QPoint(0, 0);
-    if (rec) p.fillRect(QRect(52, 132, 56, 56).translated(so), kRed);
-    else pixDelta(p, 80 + so.x(), 116 + so.y(), 15, 6, isVideo() ? kRed : kViolet, isVideo() || m_lapseOn);
+    QPoint so = m_pressId == 2 ? QPoint(0, 3) : QPoint(0, 0);
+    glossShutter(p, QRectF(sr.translated(so)), rec ? 3 : (isVideo() ? 2 : (m_lapseOn ? 1 : 0)), !ready);
     if (m_burstLeft > 0) txt(p, sr.translated(so), Qt::AlignBottom | Qt::AlignHCenter, QString(U("%1 more")).arg(m_burstLeft), 12, true, kViolet);
     // frame counter on film: perforations, frame number, shots left
     QRect fr(8, 238, 144, 50);
-    p.fillRect(fr.translated(2, 3), kInk);
-    p.fillRect(fr, QColor(0x1A, 0x10, 0x30));
-    for (int x = fr.left() + 4; x < fr.right() - 4; x += 10) { p.fillRect(x, fr.top() + 3, 5, 4, kCream); p.fillRect(x, fr.bottom() - 6, 5, 4, kCream); }
+    gloss(p, fr, 10, QColor(0x22, 0x15, 0x3E), QColor(0x1E, 0x13, 0x37), QColor(0x1A, 0x10, 0x30), QColor(255, 255, 255, 31));
+    { p.save(); p.setRenderHint(QPainter::Antialiasing, true); p.setPen(Qt::NoPen); p.setBrush(QColor(0xF3, 0xE9, 0xD2, 217));
+      for (int x = fr.left() + 6; x < fr.right() - 4; x += 10) { p.drawRoundedRect(QRectF(x, fr.top() + 3, 5, 4), 2, 2); p.drawRoundedRect(QRectF(x, fr.bottom() - 6, 5, 4), 2, 2); }
+      p.restore(); }
     const int num = isVideo() ? m_vidNo : m_fileNo;
     txt(p, QRect(fr.left() + 6, fr.top() + 9, 84, 32), Qt::AlignLeft | Qt::AlignVCenter, QString(U("№%1")).arg(num, 4, 10, QChar('0')), 18, true, kYellow);
     int per = m_lastBytes > 0 ? m_lastBytes : (m_cam->captureSize().width() * (qint64)m_cam->captureSize().height() > 20000000 ? 9000000 : 1600000);
@@ -1007,28 +1126,28 @@ void DCamWindow::buildRail()
     txt(p, QRect(fr.left() + 82, fr.top() + 9, 58, 32), Qt::AlignRight | Qt::AlignVCenter, left, 11, false, kCream);
     // look tag
     QRect lr(8, 298, 144, 54);
-    box(p, lr, m_surf == SLooks ? kYellow : kViolet2, kCream, m_pressId == 4, 3);
-    QPoint lo = m_pressId == 4 ? QPoint(2, 3) : QPoint(0, 0);
+    if (m_surf == SLooks) plateAmber(p, lr, m_pressId == 4); else plate(p, lr, m_pressId == 4);
+    QPoint lo = m_pressId == 4 ? QPoint(0, 2) : QPoint(0, 0);
     const QColor lc = m_surf == SLooks ? kInk : kCream;
-    txt(p, QRect(16, 301, 120, 14).translated(lo), Qt::AlignLeft | Qt::AlignVCenter, m_switching ? U("LOOK · CHANGING…") : U("LOOK ▸"), 10, false, m_surf == SLooks ? kInk : kDim);
-    txt(p, QRect(16, 315, 130, 32).translated(lo), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(fnt(16, true)).elidedText(m_looks->nameOf(m_looks->current()), Qt::ElideRight, 128), 16, true, lc);
+    if (m_switching) txt(p, QRect(17, 301, 120, 14).translated(lo), Qt::AlignLeft | Qt::AlignVCenter, U("LOOK · CHANGING…"), 10, false, m_surf == SLooks ? kInk : kLav);
+    else txtMark(p, QRect(17, 301, 120, 14).translated(lo), Qt::AlignLeft, U("LOOK"), 10, false, m_surf == SLooks ? kInk : kLav, MkArrow);
+    gico(p, 112 + lo.x(), 308 + lo.y(), ILook, false, 34);
+    txt(p, QRect(17, 315, 94, 32).translated(lo), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(fnt(16, true)).elidedText(m_looks->nameOf(m_looks->current()), Qt::ElideRight, 93), 16, true, lc);
 }
 
 void DCamWindow::drawManual(QPainter &p)
 {
     const QRect r = manualRect(m_manualAnim);
-    p.fillRect(r.translated(-4, 4), kInk);
-    p.fillRect(r, QColor(0x2B, 0x1B, 0x4A, 238));
-    p.fillRect(QRect(r.left(), r.top(), 3, r.height()), kYellow);
+    gloss(p, r, 14, QColor(0x3E, 0x2B, 0x66, 240), QColor(0x34, 0x23, 0x58, 240), QColor(0x2B, 0x1B, 0x4A, 240), QColor(255, 255, 255, 64));
     for (int i = 0; i < 6; i++) {
         QRect row = manualRow(i, m_manualAnim);
-        txt(p, QRect(row.left() + 66, row.top() + 1, row.width() - 132, 14), Qt::AlignCenter, manualLabel(i), 10, false, kDim);
+        txt(p, QRect(row.left() + 66, row.top() + 1, row.width() - 132, 14), Qt::AlignCenter, manualLabel(i), 10, false, kLav);
         txt(p, QRect(row.left() + 66, row.top() + 14, row.width() - 132, 32), Qt::AlignCenter, manualValue(i), 17, true, kCream);
         QRect a(row.left(), row.top() + 4, 56, 40), b(row.right() - 56, row.top() + 4, 56, 40);
-        box(p, a, kViolet2, kCream, false, 3); box(p, b, kViolet2, kCream, false, 3);
+        plate(p, a, false, 12); plate(p, b, false, 12);
         // pixel arrows
         for (int k = 0; k < 6; k++) { p.fillRect(a.center().x() - 6 + k * 2, a.center().y() - k, 2, 2 * k + 1, kCream); p.fillRect(b.center().x() + 6 - k * 2, b.center().y() - k, 2, 2 * k + 1, kCream); }
-        if (i < 5) for (int x = row.left() + 60; x < row.right() - 60; x += 4) p.fillRect(x, row.bottom() + 2, 2, 1, kViolet2);
+        if (i < 5) p.fillRect(row.left() + 60, row.bottom() + 2, row.width() - 120, 1, QColor(255, 255, 255, 30));
     }
 }
 
@@ -1044,10 +1163,11 @@ void DCamWindow::buildStrip()
         const Look &l = m_looks->at(i);
         const bool sel = l.id == cur, pend = m_switching && l.id == m_wantLook;
         QRect c(8 + i * 176, 4, 168, 160);
-        box(p, c, sel ? kYellow : kCream, sel ? kYellow : kCream, false, 4);
+        if (sel) plateAmber(p, c.adjusted(0, 0, 0, -3), false, 14); else plateCream(p, c.adjusted(0, 0, 0, -3), false, 14);
         p.fillRect(QRect(c.left() + 4, c.top() + 4, 160, 90), kInk);
         if (!l.thumb.isNull()) p.drawImage(c.left() + 4, c.top() + 4, l.thumb);
-        if (sel) { p.fillRect(QRect(c.left() + 4, c.top() + 4, 62, 18), kYellow); txt(p, QRect(c.left() + 4, c.top() + 4, 62, 18), Qt::AlignCenter, U("● ACTIVE"), 10, true, kInk); }
+        if (sel) { gloss(p, QRect(c.left() + 6, c.top() + 6, 70, 18), 9, QColor(0xFF, 0xE3, 0xA0), kYellow, QColor(0xF0, 0xA3, 0x24), QColor(255, 255, 255, 153), false, 2);
+                   txtMark(p, QRect(c.left() + 6, c.top() + 6, 70, 18), Qt::AlignHCenter, U("ACTIVE"), 10, true, kInk, MkDot); }
         if (pend) { p.fillRect(QRect(c.left() + 4, c.top() + 4, 160, 90), QColor(0x0C, 0x07, 0x20)); txt(p, QRect(c.left() + 4, c.top() + 4, 160, 90), Qt::AlignCenter, U("CHANGING…"), 14, true, kYellow); }
         txt(p, QRect(c.left() + 6, c.top() + 96, 158, 22), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(fnt(15, true)).elidedText(l.name, Qt::ElideRight, 156), 15, true, kInk);
         txt(p, QRect(c.left() + 6, c.top() + 118, 158, 38), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, l.desc, 11, false, kViolet);
@@ -1057,50 +1177,52 @@ void DCamWindow::buildStrip()
 void DCamWindow::drawLooks(QPainter &p)
 {
     if (m_stripDirty) buildStrip();
-    p.fillRect(QRect(0, 150, 640, 34), kViolet);
-    p.fillRect(QRect(0, 150, 640, 2), kYellow);
-    icon(p, 8, 160, ILook, 2, kYellow);
+    { QLinearGradient g(0, 150, 0, 184); g.setColorAt(0, QColor(0x4B, 0x31, 0x83)); g.setColorAt(1, kViolet); p.fillRect(QRect(0, 150, 640, 34), g);
+      p.fillRect(QRect(0, 151, 640, 14), QColor(255, 255, 255, 30)); p.fillRect(QRect(0, 150, 640, 1), QColor(255, 255, 255, 70)); }
+    gico(p, 6, 155, ILook, true, 24);
     txt(p, QRect(36, 152, 400, 30), Qt::AlignLeft | Qt::AlignVCenter, QString(U("LOOKS · %1 · swipe ←→, tap to pick")).arg(m_looks->count()), 13, true, kCream);
     QRect x(560, 154, 76, 26);
-    box(p, x, kViolet2, kCream, false, 2);
-    txt(p, x, Qt::AlignCenter, U("✕ CLOSE"), 10, true, kCream);
+    plate(p, x, false, 11);
+    txtMark(p, x, Qt::AlignHCenter, U("CLOSE"), 10, true, kCream, MkCross);
     p.drawImage(QPoint(0, 184), m_strip, QRect(m_lookScroll, 0, 640, 172));
     // scroll position as pixel dots
     const int n = m_looks->count();
-    for (int i = 0; i < n; i++) p.fillRect(320 - n * 5 + i * 10, 354, 6, 4, (i * 176 + 88 >= m_lookScroll && i * 176 + 88 < m_lookScroll + 640) ? kYellow : kViolet2);
+    p.save(); p.setRenderHint(QPainter::Antialiasing, true); p.setPen(Qt::NoPen);
+    for (int i = 0; i < n; i++) { p.setBrush((i * 176 + 88 >= m_lookScroll && i * 176 + 88 < m_lookScroll + 640) ? kYellow : kViolet2); p.drawEllipse(QRectF(320 - n * 5 + i * 10, 353, 6, 6)); }
+    p.restore();
 }
 
 static void header(QPainter &p, const QString &title, int ic)
 {
-    p.fillRect(QRect(0, 0, 640, 44), kViolet);
-    p.fillRect(QRect(0, 44, 640, 2), kYellow);
-    box(p, QRect(6, 6, 104, 32), kViolet2, kCream, false, 3);
-    icon(p, 14, 10, IBack, 2, kCream);
-    txt(p, QRect(42, 6, 66, 32), Qt::AlignLeft | Qt::AlignVCenter, U("BACK"), 12, true, kCream);
-    icon(p, 130, 10, ic, 2, kYellow);
+    { QLinearGradient g(0, 0, 0, 46); g.setColorAt(0, QColor(0x4B, 0x31, 0x83)); g.setColorAt(1, kViolet); p.fillRect(QRect(0, 0, 640, 46), g);
+      QLinearGradient h(0, 2, 0, 21); h.setColorAt(0, QColor(255, 255, 255, 87)); h.setColorAt(1, QColor(255, 255, 255, 8)); p.fillRect(QRect(2, 2, 636, 19), h);
+      p.fillRect(QRect(0, 46, 640, 2), kInk); }
+    plate(p, QRect(6, 6, 104, 32));
+    gico(p, 10, 8, IBack, false, 28);
+    txt(p, QRect(44, 6, 64, 32), Qt::AlignLeft | Qt::AlignVCenter, U("BACK"), 12, true, kCream);
+    gico(p, 124, 7, ic, false, 32);
     txt(p, QRect(160, 0, 470, 44), Qt::AlignLeft | Qt::AlignVCenter, title, 18, true, kCream);
     txt(p, QRect(400, 0, 232, 44), Qt::AlignRight | Qt::AlignVCenter, QString::fromUtf8("ΔCam ") + DCAM_VERSION, 14, true, kYellow);
 }
 
 void DCamWindow::drawModes(QPainter &p)
 {
-    p.fillRect(rect(), kInk);
-    for (int y = 50; y < 360; y += 12) for (int x = 6; x < 640; x += 12) p.fillRect(x, y, 1, 1, kViolet);
+    { QRadialGradient g(QPointF(320, 0), 480); g.setColorAt(0, kViolet2); g.setColorAt(0.75, kInk); g.setColorAt(1, kInk); p.fillRect(rect(), g); }
     header(p, U("MODES"), IGear);
     for (int i = 0; i < MCount; i++) {
         QRect t(13 + (i % 3) * 209, 54 + (i / 3) * 150, 196, 140);
         const bool cur = i == m_mode;
-        box(p, t, cur ? kYellow : kCream, kInk, false, 5);
-        icon(p, t.left() + 12, t.top() + 12, kModeIcon[i], 5, cur ? kInk : kViolet);
+        if (cur) plateAmber(p, t, false, 18); else plateCream(p, t, false, 18);
+        gico(p, t.left() + 10, t.top() + 10, kModeIcon[i], cur, 60);
         txt(p, QRect(t.left() + 12, t.top() + 76, t.width() - 20, 28), Qt::AlignLeft | Qt::AlignVCenter, U(kModeName[i]), 20, true, kInk);
-        txt(p, QRect(t.left() + 12, t.top() + 104, t.width() - 20, 32), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, U(kModeSub[i]), 11, false, kViolet);
-        if (cur) txt(p, QRect(t.right() - 90, t.top() + 10, 80, 16), Qt::AlignRight, U("● CURRENT"), 10, true, kInk);
+        txt(p, QRect(t.left() + 12, t.top() + 104, t.width() - 20, 32), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, U(kModeSub[i]), 11, false, kViolet2);
+        if (cur) txtMark(p, QRect(t.right() - 90, t.top() + 10, 80, 16), Qt::AlignRight, U("CURRENT"), 10, true, kInk, MkDot);
     }
 }
 
 void DCamWindow::drawVideo(QPainter &p)
 {
-    p.fillRect(rect(), kInk);
+    { QRadialGradient g(QPointF(320, 0), 480); g.setColorAt(0, kViolet2); g.setColorAt(0.75, kInk); g.setColorAt(1, kInk); p.fillRect(rect(), g); }
     header(p, U("VIDEO · SETTINGS"), IVideo);
     static const char *rows[6] = { "FPS", "BITRATE, Mbit/s", "VIDEO SHUTTER", "COLOUR", "SIZE", "SOUND (AAC 256k)" };
     static const char *segs[6][4] = { { "24", "25", "30", 0 }, { "12", "20", "30", 0 }, { "AUTO", "1/50 · 25", "1/48 · 24", "1/500" },
@@ -1118,7 +1240,7 @@ void DCamWindow::drawVideo(QPainter &p)
             if (r == 4) { static const int v[3] = { 1080, 1440, 720 }; on = m_vres == v[k]; }
             if (r == 5) on = (m_vmic == 0) == (k == 1);
             QRect b(210 + k * 106, y + 4, 98, 36);
-            box(p, b, on ? kYellow : kViolet2, kCream, false, 3);
+            if (on) plateAmber(p, b, false, 12); else plate(p, b, false, 12);
             txt(p, b, Qt::AlignCenter, U(segs[r][k]), 13, true, on ? kInk : kCream);
         }
     }

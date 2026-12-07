@@ -6,6 +6,7 @@ CONFIG += release
 CONFIG -= debug
 HEADERS += dcamwindow.h looks.h camengine.h videngine.h glog.h camsys.h gosclock.h wd.h tone.h rangefix.h remote.h
 SOURCES += main.cpp dcamwindow.cpp looks.cpp camengine.cpp videngine.cpp glog.cpp camsys_symbian.cpp wd.cpp tone.cpp rangefix.c remote.cpp
+RESOURCES += dcam_icons.qrc
 isEmpty(GOS_CAPS): GOS_CAPS = NetworkServices LocalServices ReadUserData WriteUserData UserEnvironment
 symbian {
     QMAKE_LINK = /toolchain/bin/symbian-gcce-link

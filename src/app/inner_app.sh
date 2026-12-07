@@ -2,7 +2,7 @@
 # ΔCam release: app package. Runs INSIDE the symbian build container, cwd = /w (build dir). Nothing is sent to a phone.
 set -euo pipefail
 . /src/env.sh
-VER=0,9,2
+VER=0,9,3
 TGT=DCam
 UID3=0xE0DC0A01
 qmake -spec /toolchain/sdk/mkspecs/symbian-gcce "ICON=DCam_icon.svg" dcam.pro -after "DEPLOYMENT.display_name=ΔCam"

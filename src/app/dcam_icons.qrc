@@ -1,0 +1,46 @@
+<RCC>
+  <qresource prefix="/ic">
+    <file alias="aspect_48.png">icons/aspect_48.png</file>
+    <file alias="aspect_active_48.png">icons/aspect_active_48.png</file>
+    <file alias="back_48.png">icons/back_48.png</file>
+    <file alias="back_active_48.png">icons/back_active_48.png</file>
+    <file alias="burst_48.png">icons/burst_48.png</file>
+    <file alias="burst_96.png">icons/burst_96.png</file>
+    <file alias="burst_active_48.png">icons/burst_active_48.png</file>
+    <file alias="burst_active_96.png">icons/burst_active_96.png</file>
+    <file alias="flash_48.png">icons/flash_48.png</file>
+    <file alias="flash_active_48.png">icons/flash_active_48.png</file>
+    <file alias="gear_48.png">icons/gear_48.png</file>
+    <file alias="gear_active_48.png">icons/gear_active_48.png</file>
+    <file alias="lapse_48.png">icons/lapse_48.png</file>
+    <file alias="lapse_96.png">icons/lapse_96.png</file>
+    <file alias="lapse_active_48.png">icons/lapse_active_48.png</file>
+    <file alias="lapse_active_96.png">icons/lapse_active_96.png</file>
+    <file alias="light_48.png">icons/light_48.png</file>
+    <file alias="light_active_48.png">icons/light_active_48.png</file>
+    <file alias="look_48.png">icons/look_48.png</file>
+    <file alias="look_active_48.png">icons/look_active_48.png</file>
+    <file alias="manual_48.png">icons/manual_48.png</file>
+    <file alias="manual_active_48.png">icons/manual_active_48.png</file>
+    <file alias="mic_48.png">icons/mic_48.png</file>
+    <file alias="mic_active_48.png">icons/mic_active_48.png</file>
+    <file alias="night_48.png">icons/night_48.png</file>
+    <file alias="night_96.png">icons/night_96.png</file>
+    <file alias="night_active_48.png">icons/night_active_48.png</file>
+    <file alias="night_active_96.png">icons/night_active_96.png</file>
+    <file alias="photo_48.png">icons/photo_48.png</file>
+    <file alias="photo_96.png">icons/photo_96.png</file>
+    <file alias="photo_active_48.png">icons/photo_active_48.png</file>
+    <file alias="photo_active_96.png">icons/photo_active_96.png</file>
+    <file alias="timer_48.png">icons/timer_48.png</file>
+    <file alias="timer_active_48.png">icons/timer_active_48.png</file>
+    <file alias="video_48.png">icons/video_48.png</file>
+    <file alias="video_96.png">icons/video_96.png</file>
+    <file alias="video_active_48.png">icons/video_active_48.png</file>
+    <file alias="video_active_96.png">icons/video_active_96.png</file>
+    <file alias="zoom_48.png">icons/zoom_48.png</file>
+    <file alias="zoom_96.png">icons/zoom_96.png</file>
+    <file alias="zoom_active_48.png">icons/zoom_active_48.png</file>
+    <file alias="zoom_active_96.png">icons/zoom_active_96.png</file>
+  </qresource>
+</RCC>

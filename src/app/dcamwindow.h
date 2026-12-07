@@ -10,7 +10,7 @@
 #include <QStringList>
 #include "gosclock.h"
 
-#define DCAM_VERSION "0.9.1 beta"
+#define DCAM_VERSION "0.9.3 beta"
 
 class CamEngine;
 class VidEngine;
