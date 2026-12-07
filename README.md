@@ -41,7 +41,7 @@ Pick a look inside ΔCam (LOOK button), or with **ΔCam Look** in the menu (each
 
 - Nokia 808 PureView, Symbian Belle (Belle FP1 / Refresh), Qt 4.7.4 or newer (built into the phone).
 - Mass memory `E:` (the internal 16 GB drive).
-- **ΔCam**: nothing else. It is self-signed and asks only for LocalServices, ReadUserData, WriteUserData, UserEnvironment. If the installer refuses it, set App. mgr > Settings > Software installation to **All**.
+- **ΔCam**: nothing else. It is self-signed and asks only for user capabilities: LocalServices, NetworkServices (only for the optional remote server, off by default), ReadUserData, WriteUserData, UserEnvironment. If the installer refuses it, set App. mgr > Settings > Software installation to **All**.
 - **ΔCam Looks**: a file-server plugin needs the TCB capability, which no certificate can grant to a self-signed package. The phone must have the **Install Server capability check disabled**: RomPatcher+ with the Install Server patch applied (keep it on while installing), or a custom firmware that already includes it. Without that the installer stops with a certificate/capability error, and nothing is installed.
   Capabilities in the pack: plugin TCB, CommDD, PowerMgmt, ProtServ, DiskAdmin, AllFiles (the minimum the file server demands of a plugin); controller TCB, DiskAdmin; start-up item and menu switcher none.
 
