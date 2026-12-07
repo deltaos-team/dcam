@@ -1,0 +1,2 @@
+Cine A 25
+Video 25 fps, fixed shutter 1/50

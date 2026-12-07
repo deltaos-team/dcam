@@ -1,0 +1,2 @@
+Cine A 24
+Video 24 fps, fixed shutter 1/48
